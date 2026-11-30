@@ -54,6 +54,7 @@ namespace Sensor {
         static constexpr uint8_t CMM_1000HZ = CMM_EN | 0x07U; // CM_Freq=111 (needs BW_800HZ)
 
         // Timing
+        static constexpr uint32_t SW_RST_MS = 10U;            // power-on time after SW_RST (datasheet, ICR1)
         static constexpr uint32_t OTP_READY_TIMEOUT_MS = 20U; // health check timeout after SW_RST (10ms + margin)
         static constexpr uint32_t SR_SETTLE_MS = 1U;          // after a SET/RESET coil pulse before next measurement
         static constexpr uint32_t MEAS_DONE_TIMEOUT_MS = 20U; // poll bound on MEAS_M_DONE (> BW_100HZ conversion time)

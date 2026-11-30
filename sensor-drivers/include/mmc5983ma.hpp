@@ -45,9 +45,12 @@ namespace Sensor {
         enum class Mode : uint8_t {
             CONTINUOUS, ///< chip auto-refreshes at SampleRate; read() = last value without offset correction
             SET_RESET,  ///< read() triggers SET/RESET measurements and returns (M_set - M_reset) / 2 (offset cancelled)
+            PERIODIC_OFFSET, ///< read() triggers one measurement and subtracts the offset. Every offset_interval
+                             ///< reads, it renews the offset with three measurements: SET, RESET, SET
         };
 
-        static constexpr uint8_t DEFAULT_ADDR = 0x30U; ///< unrelated to 0x30 PRODUCT_ID
+        static constexpr uint8_t DEFAULT_ADDR = 0x30U;           ///< unrelated to 0x30 PRODUCT_ID
+        static constexpr uint16_t DEFAULT_OFFSET_INTERVAL = 25U; ///< reads, 1 s at 25 Hz
 
         explicit MMC5983MA(I2CBus& bus, uint8_t addr, Mode mode, DataRate data_rate, SampleRate sample_rate) noexcept
             : bus_(bus),
@@ -69,6 +72,12 @@ namespace Sensor {
             : MMC5983MA(bus, DEFAULT_ADDR, Mode::SET_RESET, DataRate::OUT_100HZ, SampleRate::CMM_100HZ) {
         }
 
+        /// PERIODIC_OFFSET, with a new offset every `offset_interval` reads (0 counts as 1).
+        explicit MMC5983MA(I2CBus& bus, uint16_t offset_interval, DataRate data_rate) noexcept
+            : MMC5983MA(bus, DEFAULT_ADDR, Mode::PERIODIC_OFFSET, data_rate, SampleRate::CMM_100HZ) {
+            offset_interval_ = (offset_interval == 0U) ? uint16_t{1U} : offset_interval;
+        }
+
         /// Verify PRODUCT_ID, soft reset, settle, configure for selected mode. Failure latches
         /// the driver via disable().
         [[nodiscard]] Result<void> init() noexcept;
@@ -76,6 +85,10 @@ namespace Sensor {
         /// CONTINUOUS: Burst-read the last 7-byte sample.
         /// SET_RESET:  Trigger two measurements with opposite polarity and return (M_set - M_reset) / 2
         ///             that cancels out the zero offset.
+        /// PERIODIC_OFFSET: Trigger one measurement and return M_set - offset. A read that renews the
+        ///             offset returns its first measurement; offset = (M_set1 + 2 * M_reset + M_set2) / 4.
+        ///             With equal spacing, a field that changes linearly cancels out. After a failed read,
+        ///             the next one renews the offset, because the sensor may still be in the RESET state.
         [[nodiscard]] Result<Sample> read() noexcept;
 
         [[nodiscard]] Result<uint8_t> read_product_id() const noexcept;
@@ -88,9 +101,18 @@ namespace Sensor {
         DataRate data_rate_;
         SampleRate sample_rate_;
 
+        uint16_t offset_interval_ = DEFAULT_OFFSET_INTERVAL;
+        uint16_t reads_left_ = 0U; // with the current offset; 0 = renew it
+        std::array<int32_t, 3> offset_{};
+
         [[nodiscard]] Result<void> check_product_id() const noexcept;
         [[nodiscard]] Result<void> configure() const noexcept;
+        [[nodiscard]] Result<Sample> read_periodic() noexcept;
+        [[nodiscard]] Result<Sample> read_and_renew_offset() noexcept;
+        [[nodiscard]] Sample subtract_offset(const std::array<uint32_t, 3>& raw) const noexcept;
+        [[nodiscard]] uint32_t conversion_ms() const noexcept;
         [[nodiscard]] Result<std::array<uint32_t, 3>> read_raw() noexcept;
+        [[nodiscard]] Result<std::array<uint32_t, 3>> measure() noexcept;
 
         enum class Polarity : uint8_t { SET, RESET };
         [[nodiscard]] Result<std::array<uint32_t, 3>> measure_polarity(Polarity polarity) noexcept;
