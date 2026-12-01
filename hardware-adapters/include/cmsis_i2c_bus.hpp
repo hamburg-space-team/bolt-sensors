@@ -8,6 +8,15 @@
 #include "errors.hpp"
 #include "i2c_bus.hpp"
 
+/// ARM CMSIS-Driver I2C instances (up to 4). Defined by whichever back-end is
+/// linked for this build: ARM::CMSIS-Driver_STM32 (HAL), or HST LL.
+/// NOLINTBEGIN(readability-identifier-naming): CMSIS driver names
+extern "C" ARM_DRIVER_I2C Driver_I2C1;
+extern "C" ARM_DRIVER_I2C Driver_I2C2;
+extern "C" ARM_DRIVER_I2C Driver_I2C3;
+extern "C" ARM_DRIVER_I2C Driver_I2C4;
+/// NOLINTEND(readability-identifier-naming)
+
 namespace Sensor {
 
     /// @defgroup adapter Hardware adapters

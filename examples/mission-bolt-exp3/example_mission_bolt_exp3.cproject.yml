@@ -4,6 +4,7 @@ project:
 
   define:
     - BUILD_TARGET_HARDWARE
+    - USE_LL_DRIVER
 
   generators:
     options:
@@ -22,17 +23,17 @@ project:
           Link:
             - -Wl,--gc-sections
 
-  # I2C on LL: CMSIS Driver:I2C:STM32 LL in place of Keil's HAL-based driver
   components:
     - component: Device:CubeMX
     - component: ARM::CMSIS:CORE
     - component: ARM::CMSIS-Compiler:CORE
+    - component: CMSIS Driver:I2C:STM32 LL # I2C on LL: CMSIS Driver:I2C:STM32 LL in place of Keil's HAL-based driver
     - component: Sensor:Interfaces
     - component: Sensor:Drivers:Core
     - component: Sensor:Drivers:TMP117
     - component: Sensor:Drivers:MMC5983MA
+    - component: Sensor:Drivers:ICM42686
     - component: Sensor:Adapters:CMSIS I2C
-    - component: CMSIS Driver:I2C:STM32 LL
 
   linker:
     - script: ./generated/STM32CubeMX/STM32CubeIDE/STM32U031C6TX_FLASH.ld

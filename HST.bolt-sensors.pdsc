@@ -106,7 +106,6 @@
     <component Cclass="CMSIS Driver" Cgroup="I2C" Csub="STM32 LL" Capiversion="2.4.0" Cversion="1.0.0" condition="Requires_STM32_LL_I2C">
       <description>CMSIS-Driver I2C on the STM32 LL drivers (Driver_I2C1..4 for the instances CubeMX configured)</description>
       <files>
-        <file category="header" name="hardware-adapters/include/stm32_ll_i2c.hpp"/>
         <file category="source" name="hardware-adapters/src/stm32_ll_i2c.cpp"/>
       </files>
     </component>

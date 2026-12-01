@@ -9,6 +9,7 @@
 #include "delay.hpp"
 #include "device_base.hpp"
 #include "errors.hpp"
+#include "icm42686.hpp"
 #include "logger.hpp"
 
 #include "mmc5983ma.hpp"
@@ -17,7 +18,6 @@
 #ifdef BUILD_TARGET_HARDWARE
 
 #include "cmsis_i2c_bus.hpp"
-#include "stm32_ll_i2c.hpp"
 
 #include "main.h" // IWYU pragma: keep
 
@@ -102,7 +102,7 @@ void float_to_string(float value, std::span<char> out) {
 }
 
 #ifdef BUILD_TARGET_HARDWARE
-extern "C" int app_main(void) {
+extern "C" int app_main(void) { // NOLINT(readability-function-cognitive-complexity)
     Logger::init(board_uart_transmit);
 
     // 1 ms SysTick with interrupt: now_us() and LL_mDelay() both run on it
@@ -119,7 +119,7 @@ extern "C" int app_main(void) {
         return -1;
     }
 #else
-int main() {
+int main() { // NOLINT(readability-function-cognitive-complexity)
     static const auto program_start = std::chrono::steady_clock::now();
 
     Sensor::ErrorClock::now_us = []() -> uint32_t {
@@ -137,13 +137,15 @@ int main() {
     Sensor::MockI2CBus bus;
 
     if (const auto r = bus.init({{Sensor::TMP117::DEFAULT_ADDR, MockSensors::tmp117_regs()},
-                                 {Sensor::MMC5983MA::DEFAULT_ADDR, MockSensors::mmc5983ma_regs()}});
+                                 {Sensor::MMC5983MA::DEFAULT_ADDR, MockSensors::mmc5983ma_regs()},
+                                 {Sensor::ICM42686::DEFAULT_ADDR, MockSensors::icm42686_regs()}});
         !r) {
         print_error(r.error(), "MockI2CBus");
         return -1;
     }
 
-    if (const auto r = bus.init_memory({{Sensor::MMC5983MA::DEFAULT_ADDR, MockSensors::mmc5983ma_memory(16384, 0, 0)}});
+    if (const auto r = bus.init_memory({{Sensor::MMC5983MA::DEFAULT_ADDR, MockSensors::mmc5983ma_memory()},
+                                        {Sensor::ICM42686::DEFAULT_ADDR, MockSensors::icm42686_memory()}});
         !r) {
         print_error(r.error(), "MockI2CBus");
         return -1;
@@ -163,10 +165,17 @@ int main() {
         return -1;
     }
 
+    Sensor::ICM42686 icm42686(bus);
+    if (const auto r = icm42686.init(); !r) {
+        print_error(r.error(), "ICM42686");
+        return -1;
+    }
+
     Logger::print("\x1B[2J"); // erase the entire serial screen
 
     while (true) {
         Logger::print("\x1B[H"); // move cursor to the start
+        Logger::println("");
 
         // TMP117
         {
@@ -221,6 +230,37 @@ int main() {
             }
         }
 
+        Logger::println("");
+
+        // ICM42686
+        {
+            const auto imu_sample = icm42686.read();
+
+            if (!imu_sample) {
+                print_error(imu_sample.error(), "ICM42686");
+            } else {
+                std::array<char, 16> ax{}, ay{}, az{}, accel_mag{};
+                float_to_string(imu_sample->accel_g_x(), ax);
+                float_to_string(imu_sample->accel_g_y(), ay);
+                float_to_string(imu_sample->accel_g_z(), az);
+                float_to_string(imu_sample->accel_g_mag(), accel_mag);
+
+                std::array<char, 16> gx{}, gy{}, gz{}, gyro_mag{};
+                float_to_string(imu_sample->gyro_dps_x(), gx);
+                float_to_string(imu_sample->gyro_dps_y(), gy);
+                float_to_string(imu_sample->gyro_dps_z(), gz);
+                float_to_string(imu_sample->gyro_dps_mag(), gyro_mag);
+
+                Logger::println("ICM42686\tAX %+6d\tAY %+6d\tAZ %+6d  |%7s %7s %7s g    |  |A| = %7s g \x1B[K",
+                                imu_sample->raw_ax, imu_sample->raw_ay, imu_sample->raw_az, ax.data(), ay.data(),
+                                az.data(), accel_mag.data());
+
+                Logger::println("ICM42686\tGX %+6d\tGY %+6d\tGZ %+6d  |%7s %7s %7s dps  |  |W| = %7s dps \x1B[K",
+                                imu_sample->raw_gx, imu_sample->raw_gy, imu_sample->raw_gz, gx.data(), gy.data(),
+                                gz.data(), gyro_mag.data());
+            }
+        }
+
         Logger::print("\x1B[J"); // erase leftover lines
 
         if (tmp117.is_failed() && tmp117.retry_due()) {
@@ -229,8 +269,11 @@ int main() {
         if (mmc5983ma.is_failed() && mmc5983ma.retry_due()) {
             (void)mmc5983ma.init();
         }
+        if (icm42686.is_failed() && icm42686.retry_due()) {
+            (void)icm42686.init();
+        }
 
-        delay(1000);
+        delay(100);
     }
 
     return 0;

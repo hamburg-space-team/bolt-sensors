@@ -22,9 +22,6 @@
 
 extern "C" UART_HandleTypeDef hlpuart1;
 
-// NOLINTNEXTLINE(readability-identifier-naming)
-extern ARM_DRIVER_I2C Driver_I2C1;
-
 void board_uart_transmit(const uint8_t* data, std::size_t length) {
     HAL_UART_Transmit(&hlpuart1, data, static_cast<uint16_t>(length), HAL_MAX_DELAY);
 }
@@ -70,7 +67,7 @@ void float_to_string(float value, std::span<char> out) {
 }
 
 #ifdef BUILD_TARGET_HARDWARE
-extern "C" int app_main(void) {
+extern "C" int app_main(void) { // NOLINT(readability-function-cognitive-complexity)
     Logger::init(board_uart_transmit);
 
     // Enable DWT cycle counter.
@@ -89,7 +86,7 @@ extern "C" int app_main(void) {
         return -1;
     }
 #else
-int main() {
+int main() { // NOLINT(readability-function-cognitive-complexity)
     static const auto program_start = std::chrono::steady_clock::now();
 
     Sensor::ErrorClock::now_us = []() -> uint32_t {
@@ -136,6 +133,7 @@ int main() {
 
     while (true) {
         Logger::print("\x1B[H"); // move cursor to the start
+        Logger::println("");
 
         // TMP117
         {
@@ -198,7 +196,7 @@ int main() {
             (void)icm42686.init();
         }
 
-        delay(1000);
+        delay(100);
     }
 
     return 0;

@@ -16,6 +16,11 @@ project:
     - component: ARM::CMSIS:CORE
     - component: ARM::CMSIS-Compiler:CORE
     - component: CMSIS Driver:I2C
+    - component: Sensor:Interfaces
+    - component: Sensor:Drivers:Core
+    - component: Sensor:Drivers:TMP117
+    - component: Sensor:Drivers:ICM42686
+    - component: Sensor:Adapters:CMSIS I2C
 
   linker:
     - script: ./generated/STM32CubeMX/STM32CubeIDE/STM32L476RGTX_FLASH.ld
@@ -30,10 +35,3 @@ project:
     - group: Example
       files:
         - file: example_mission_bolt_btc.cpp
-
-    - group: Sensors
-      files:
-        - file: ../../sensor-drivers/src/device_base.cpp
-        - file: ../../hardware-adapters/src/cmsis_i2c_bus.cpp
-        - file: ../../sensor-drivers/src/tmp117.cpp
-        - file: ../../sensor-drivers/src/icm42686.cpp
