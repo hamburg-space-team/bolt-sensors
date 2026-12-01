@@ -10,6 +10,15 @@ namespace Sensor {
 
     Result<void> MMC5983MA::init() noexcept {
         (void)bus_.write_reg8(addr_, MMC5983MARegisters::ICR1, MMC5983MARegisters::SW_RST);
+        reads_left_ = 0U;
+
+        // STATUS reads ready before the reset is over, and the next write is
+        // then not acknowledged (seen on the EXP3 wired stack)
+        if (!wait_ms(MMC5983MARegisters::SW_RST_MS)) {
+            const auto e = fail(ErrorCode::BAD_ARGUMENT, Step::MAGN_INIT, __LINE__);
+            disable(e.error());
+            return e;
+        }
 
         bool ready = false;
         for (uint32_t i = 0U; i < MMC5983MARegisters::OTP_READY_TIMEOUT_MS; i++) {
@@ -110,6 +119,10 @@ namespace Sensor {
             };
         }
 
+        if (mode_ == Mode::PERIODIC_OFFSET) {
+            return read_periodic();
+        }
+
         const auto m_set = measure_polarity(Polarity::SET);
         if (!m_set) {
             return std::unexpected(m_set.error());
@@ -127,6 +140,73 @@ namespace Sensor {
             .raw_my = (static_cast<int32_t>((*m_set)[1]) - static_cast<int32_t>((*m_reset)[1])) / 2,
             .raw_mz = (static_cast<int32_t>((*m_set)[2]) - static_cast<int32_t>((*m_reset)[2])) / 2,
         };
+    }
+
+    Result<MMC5983MA::Sample> MMC5983MA::read_periodic() noexcept {
+        if (reads_left_ == 0U) {
+            return read_and_renew_offset();
+        }
+
+        reads_left_--;
+
+        const auto raw = measure();
+        if (!raw) {
+            reads_left_ = 0U;
+            return std::unexpected(raw.error());
+        }
+
+        clear_failures();
+        return subtract_offset(*raw);
+    }
+
+    Result<MMC5983MA::Sample> MMC5983MA::read_and_renew_offset() noexcept {
+        // reads_left_ stays 0 until all three have worked
+        const auto set_1 = measure_polarity(Polarity::SET);
+        if (!set_1) {
+            return std::unexpected(set_1.error());
+        }
+
+        const auto reset = measure_polarity(Polarity::RESET);
+        if (!reset) {
+            return std::unexpected(reset.error());
+        }
+
+        const auto set_2 = measure_polarity(Polarity::SET);
+        if (!set_2) {
+            return std::unexpected(set_2.error());
+        }
+
+        for (std::size_t i = 0U; i < offset_.size(); i++) {
+            // 18-bit values: the sum fits, + 2 rounds
+            offset_[i] = static_cast<int32_t>(((*set_1)[i] + (2U * (*reset)[i]) + (*set_2)[i] + 2U) / 4U);
+        }
+
+        reads_left_ = static_cast<uint16_t>(offset_interval_ - 1U);
+        clear_failures();
+        return subtract_offset(*set_1);
+    }
+
+    MMC5983MA::Sample MMC5983MA::subtract_offset(const std::array<uint32_t, 3>& raw) const noexcept {
+        return Sample{
+            .raw_mx = static_cast<int32_t>(raw[0]) - offset_[0],
+            .raw_my = static_cast<int32_t>(raw[1]) - offset_[1],
+            .raw_mz = static_cast<int32_t>(raw[2]) - offset_[2],
+        };
+    }
+
+    uint32_t MMC5983MA::conversion_ms() const noexcept {
+        switch (data_rate_) {
+            case DataRate::OUT_100HZ:
+                return 8U;
+            case DataRate::OUT_200HZ:
+                return 4U;
+            case DataRate::OUT_400HZ:
+                return 2U;
+            case DataRate::OUT_800HZ:
+                return 1U; // 0.5 ms
+        }
+
+        return 8U;
     }
 
     Result<std::array<uint32_t, 3>> MMC5983MA::read_raw() noexcept {
@@ -167,11 +247,20 @@ namespace Sensor {
             return fail(ErrorCode::BAD_ARGUMENT, Step::MAGN_MEASURE, __LINE__);
         }
 
+        return measure();
+    }
+
+    Result<std::array<uint32_t, 3>> MMC5983MA::measure() noexcept {
         // Trigger exactly one conversion (TM_M is self-clearing)
         if (const auto r = bus_.write_reg8(addr_, MMC5983MARegisters::ICR0, MMC5983MARegisters::TM_M); !r) {
             const auto e = mark(r.error(), Step::MAGN_MEASURE);
             register_failure(e.error());
             return e;
+        }
+
+        // no bus traffic during the conversion
+        if (!wait_ms(conversion_ms())) {
+            return fail(ErrorCode::BAD_ARGUMENT, Step::MAGN_MEASURE, __LINE__);
         }
 
         // Poll STATUS.MEAS_M_DONE bounded by a timeout
