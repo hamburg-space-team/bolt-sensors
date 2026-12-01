@@ -62,7 +62,7 @@ namespace Sensor {
 
       private:
         I2CBus& bus_;
-        uint8_t addr_ = 0U;
+        const uint8_t addr_;
     };
 
 } // namespace Sensor

@@ -57,7 +57,7 @@ class MockSensors {
     static Sensor::MockI2CBus::ByteMap mmc5983ma_memory(int32_t mx = 16384, int32_t my = 0, int32_t mz = 0) {
         using Regs = Sensor::MMC5983MARegisters;
 
-        constexpr int32_t center = 131072;
+        constexpr int32_t center = (1 << 17);
         const auto x = static_cast<uint32_t>(mx + center);
         const auto y = static_cast<uint32_t>(my + center);
         const auto z = static_cast<uint32_t>(mz + center);

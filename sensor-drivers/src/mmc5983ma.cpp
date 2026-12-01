@@ -10,7 +10,8 @@ namespace Sensor {
 
     Result<void> MMC5983MA::init() noexcept {
         (void)bus_.write_reg8(addr_, MMC5983MARegisters::ICR1, MMC5983MARegisters::SW_RST);
-        reads_left_ = 0U;
+
+        offset_.num_reads_left = 0U;
 
         // STATUS reads ready before the reset is over, and the next write is
         // then not acknowledged (seen on the EXP3 wired stack)
@@ -111,7 +112,7 @@ namespace Sensor {
 
             clear_failures();
 
-            const int32_t offset_0g = 131072;
+            const int32_t offset_0g = (1 << 17);
             return Sample{
                 .raw_mx = static_cast<int32_t>((*raw)[0]) - offset_0g,
                 .raw_my = static_cast<int32_t>((*raw)[1]) - offset_0g,
@@ -143,24 +144,29 @@ namespace Sensor {
     }
 
     Result<MMC5983MA::Sample> MMC5983MA::read_periodic() noexcept {
-        if (reads_left_ == 0U) {
-            return read_and_renew_offset();
+        const auto apply_offset_to = [this](const std::array<uint32_t, 3>& value) -> Sample {
+            return Sample{
+                .raw_mx = static_cast<int32_t>(value[0]) - offset_.value[0],
+                .raw_my = static_cast<int32_t>(value[1]) - offset_.value[1],
+                .raw_mz = static_cast<int32_t>(value[2]) - offset_.value[2],
+            };
+        };
+
+        // Measure and apply the same current offset during the periodic interval.
+        if (offset_.num_reads_left != 0U) {
+            offset_.num_reads_left--;
+
+            const auto raw = measure();
+            if (!raw) {
+                offset_.num_reads_left = 0U;
+                return std::unexpected(raw.error());
+            }
+
+            clear_failures();
+            return apply_offset_to(*raw);
         }
 
-        reads_left_--;
-
-        const auto raw = measure();
-        if (!raw) {
-            reads_left_ = 0U;
-            return std::unexpected(raw.error());
-        }
-
-        clear_failures();
-        return subtract_offset(*raw);
-    }
-
-    Result<MMC5983MA::Sample> MMC5983MA::read_and_renew_offset() noexcept {
-        // reads_left_ stays 0 until all three have worked
+        // current_offset_.num_reads_left stays 0 until all three have worked
         const auto set_1 = measure_polarity(Polarity::SET);
         if (!set_1) {
             return std::unexpected(set_1.error());
@@ -176,37 +182,15 @@ namespace Sensor {
             return std::unexpected(set_2.error());
         }
 
-        for (std::size_t i = 0U; i < offset_.size(); i++) {
+        for (std::size_t i = 0U; i < offset_.value.size(); i++) {
             // 18-bit values: the sum fits, + 2 rounds
-            offset_[i] = static_cast<int32_t>(((*set_1)[i] + (2U * (*reset)[i]) + (*set_2)[i] + 2U) / 4U);
+            offset_.value[i] = static_cast<int32_t>(((*set_1)[i] + (2U * (*reset)[i]) + (*set_2)[i] + 2U) / 4U);
         }
 
-        reads_left_ = static_cast<uint16_t>(offset_interval_ - 1U);
+        offset_.num_reads_left = static_cast<uint16_t>(offset_.interval - 1U);
+
         clear_failures();
-        return subtract_offset(*set_1);
-    }
-
-    MMC5983MA::Sample MMC5983MA::subtract_offset(const std::array<uint32_t, 3>& raw) const noexcept {
-        return Sample{
-            .raw_mx = static_cast<int32_t>(raw[0]) - offset_[0],
-            .raw_my = static_cast<int32_t>(raw[1]) - offset_[1],
-            .raw_mz = static_cast<int32_t>(raw[2]) - offset_[2],
-        };
-    }
-
-    uint32_t MMC5983MA::conversion_ms() const noexcept {
-        switch (data_rate_) {
-            case DataRate::OUT_100HZ:
-                return 8U;
-            case DataRate::OUT_200HZ:
-                return 4U;
-            case DataRate::OUT_400HZ:
-                return 2U;
-            case DataRate::OUT_800HZ:
-                return 1U; // 0.5 ms
-        }
-
-        return 8U;
+        return apply_offset_to(*set_1);
     }
 
     Result<std::array<uint32_t, 3>> MMC5983MA::read_raw() noexcept {
@@ -258,9 +242,11 @@ namespace Sensor {
             return e;
         }
 
-        // no bus traffic during the conversion
-        if (!wait_ms(conversion_ms())) {
-            return fail(ErrorCode::BAD_ARGUMENT, Step::MAGN_MEASURE, __LINE__);
+        // Optional bus policy. Hold the bus idle during conversion.
+        if (conversion_guard_ == ConversionGuard::QUIET_WAIT) {
+            if (!wait_ms(measure_duration_ms())) {
+                return fail(ErrorCode::BAD_ARGUMENT, Step::MAGN_MEASURE, __LINE__);
+            }
         }
 
         // Poll STATUS.MEAS_M_DONE bounded by a timeout
@@ -285,6 +271,21 @@ namespace Sensor {
         }
 
         return read_raw();
+    }
+
+    uint32_t MMC5983MA::measure_duration_ms() const noexcept {
+        switch (data_rate_) {
+            case DataRate::OUT_100HZ:
+                return 8U;
+            case DataRate::OUT_200HZ:
+                return 4U;
+            case DataRate::OUT_400HZ:
+                return 2U;
+            case DataRate::OUT_800HZ:
+                return 1U; // 0.5 ms
+        }
+
+        return 8U;
     }
 
 } // namespace Sensor

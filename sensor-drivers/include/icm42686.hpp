@@ -59,8 +59,8 @@ namespace Sensor {
 
       private:
         I2CBus& bus_;
-        uint8_t addr_ = 0U;
-        uint8_t odr_bits_ = 0U;
+        uint8_t addr_;
+        const uint8_t odr_bits_;
 
         [[nodiscard]] Result<void> check_who_am_i() noexcept;
         [[nodiscard]] Result<void> config_accel() noexcept;

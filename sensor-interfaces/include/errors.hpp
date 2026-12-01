@@ -129,10 +129,9 @@ namespace Sensor {
         // MMC5983MA
         MAGN_INIT = 0xB0,       ///< init(): wait_ms not set
         MAGN_PRODUCT_ID = 0xB1, ///< PRODUCT_ID readout / mismatch
-        MAGN_RESET = 0xB2,      ///< ICR1 SW_RST + settle wait
-        MAGN_CONFIG = 0xB3,     ///< ICR1 (BW) and ICR2 (CMM) writes
-        MAGN_MEASURE = 0xB4,    ///< measure_polarity(): SR pulse + trigger measurement + MEAS_M_DONE poll
-        MAGN_READ = 0xB5,       ///< read_raw(): 7-byte burst readout
+        MAGN_CONFIG = 0xB2,     ///< ICR1 (BW) and ICR2 (CMM) writes
+        MAGN_MEASURE = 0xB3,    ///< measure_polarity(): SR pulse + trigger measurement + MEAS_M_DONE poll
+        MAGN_READ = 0xB4,       ///< read_raw(): 7-byte burst readout
     };
 
     /// Hardware context payload detailing the specific state or data involved in a failed operation.

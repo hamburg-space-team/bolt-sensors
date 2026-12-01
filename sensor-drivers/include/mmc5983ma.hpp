@@ -49,33 +49,44 @@ namespace Sensor {
                              ///< reads, it renews the offset with three measurements: SET, RESET, SET
         };
 
+        /// Determines behaviour before measuring when in PERIODIC_OFFSET mode.
+        /// POLL_ONLY follows the datasheet protocol by polling MEAS_M_DONE directly
+        /// whereas QUIET_WAIT waits before polling in order to keep the bus from
+        /// from creating interference on the sensor. Set to QUIET_WAIT by default.
+        enum class ConversionGuard : uint8_t { POLL_ONLY, QUIET_WAIT };
+
         static constexpr uint8_t DEFAULT_ADDR = 0x30U;           ///< unrelated to 0x30 PRODUCT_ID
         static constexpr uint16_t DEFAULT_OFFSET_INTERVAL = 25U; ///< reads, 1 s at 25 Hz
 
-        explicit MMC5983MA(I2CBus& bus, uint8_t addr, Mode mode, DataRate data_rate, SampleRate sample_rate) noexcept
+        explicit MMC5983MA(I2CBus& bus, uint8_t addr, Mode mode, DataRate data_rate, SampleRate sample_rate,
+                           ConversionGuard guard) noexcept
             : bus_(bus),
               addr_(addr),
               mode_(mode),
               data_rate_(data_rate),
-              sample_rate_(sample_rate) {
+              sample_rate_(sample_rate),
+              conversion_guard_(guard) {
         }
 
         explicit MMC5983MA(I2CBus& bus, uint8_t addr, Mode mode, DataRate data_rate) noexcept
-            : MMC5983MA(bus, addr, mode, data_rate, SampleRate::CMM_100HZ) {
+            : MMC5983MA(bus, addr, mode, data_rate, SampleRate::CMM_100HZ, ConversionGuard::QUIET_WAIT) {
         }
 
         explicit MMC5983MA(I2CBus& bus, Mode mode) noexcept
-            : MMC5983MA(bus, DEFAULT_ADDR, mode, DataRate::OUT_100HZ, SampleRate::CMM_100HZ) {
+            : MMC5983MA(bus, DEFAULT_ADDR, mode, DataRate::OUT_100HZ, SampleRate::CMM_100HZ,
+                        ConversionGuard::QUIET_WAIT) {
         }
 
         explicit MMC5983MA(I2CBus& bus) noexcept
-            : MMC5983MA(bus, DEFAULT_ADDR, Mode::SET_RESET, DataRate::OUT_100HZ, SampleRate::CMM_100HZ) {
+            : MMC5983MA(bus, DEFAULT_ADDR, Mode::SET_RESET, DataRate::OUT_100HZ, SampleRate::CMM_100HZ,
+                        ConversionGuard::QUIET_WAIT) {
         }
 
         /// PERIODIC_OFFSET, with a new offset every `offset_interval` reads (0 counts as 1).
         explicit MMC5983MA(I2CBus& bus, uint16_t offset_interval, DataRate data_rate) noexcept
-            : MMC5983MA(bus, DEFAULT_ADDR, Mode::PERIODIC_OFFSET, data_rate, SampleRate::CMM_100HZ) {
-            offset_interval_ = (offset_interval == 0U) ? uint16_t{1U} : offset_interval;
+            : MMC5983MA(bus, DEFAULT_ADDR, Mode::PERIODIC_OFFSET, data_rate, SampleRate::CMM_100HZ,
+                        ConversionGuard::QUIET_WAIT) {
+            offset_.interval = (offset_interval == 0U) ? uint16_t{1U} : offset_interval;
         }
 
         /// Verify PRODUCT_ID, soft reset, settle, configure for selected mode. Failure latches
@@ -95,27 +106,32 @@ namespace Sensor {
 
       private:
         I2CBus& bus_;
-        uint8_t addr_;
+        const uint8_t addr_;
 
-        Mode mode_;
-        DataRate data_rate_;
-        SampleRate sample_rate_;
+        const Mode mode_;
+        const DataRate data_rate_;
+        const SampleRate sample_rate_;
+        const ConversionGuard conversion_guard_;
 
-        uint16_t offset_interval_ = DEFAULT_OFFSET_INTERVAL;
-        uint16_t reads_left_ = 0U; // with the current offset; 0 = renew it
-        std::array<int32_t, 3> offset_{};
+        struct OffsetState {
+            uint16_t interval = DEFAULT_OFFSET_INTERVAL;
+            uint16_t num_reads_left = 0U; // with the current offset; 0 = renew it
+
+            std::array<int32_t, 3> value{};
+        } offset_;
 
         [[nodiscard]] Result<void> check_product_id() const noexcept;
         [[nodiscard]] Result<void> configure() const noexcept;
+
         [[nodiscard]] Result<Sample> read_periodic() noexcept;
-        [[nodiscard]] Result<Sample> read_and_renew_offset() noexcept;
-        [[nodiscard]] Sample subtract_offset(const std::array<uint32_t, 3>& raw) const noexcept;
-        [[nodiscard]] uint32_t conversion_ms() const noexcept;
+
         [[nodiscard]] Result<std::array<uint32_t, 3>> read_raw() noexcept;
         [[nodiscard]] Result<std::array<uint32_t, 3>> measure() noexcept;
 
         enum class Polarity : uint8_t { SET, RESET };
         [[nodiscard]] Result<std::array<uint32_t, 3>> measure_polarity(Polarity polarity) noexcept;
+
+        [[nodiscard]] uint32_t measure_duration_ms() const noexcept;
     };
 
 } // namespace Sensor
