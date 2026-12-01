@@ -193,8 +193,8 @@ int main() { // NOLINT(readability-function-cognitive-complexity)
                 float_to_string(temp_f, f);
                 float_to_string(temp_k, k);
 
-                Logger::println("TMP117\t\tRAW %6d\tC %8s\tF %8s\tK %8s \x1B[K", temp_sample->raw_value, c.data(),
-                                f.data(), k.data());
+                Logger::println("TMP117\t\tRAW\t%+7d    |    TEMP\tC %7s\tF %7s\tK %7s  \x1B[K", temp_sample->raw_value,
+                                c.data(), f.data(), k.data());
             }
         }
 
@@ -220,13 +220,12 @@ int main() { // NOLINT(readability-function-cognitive-complexity)
                 float_to_string(magn_sample->magn_ut_z(), mz_ut);
                 float_to_string(magn_sample->magn_ut_mag(), magn_ut_mag);
 
-                Logger::println("MMC5983MA\tMX %+6d\tMY %+6d\tMZ %+6d  |%7s %7s %7s g    |  |M| = %7s g \x1B[K",
-                                magn_sample->raw_mx, magn_sample->raw_my, magn_sample->raw_mz, mx.data(), my.data(),
-                                mz.data(), magn_mag.data());
-
-                Logger::println(
-                    "MMC5983MA\tMX %7s uT\tMY %7s uT\tMZ %7s uT  | Heading (XY-plane): %7s deg |  |M| = %7s uT \x1B[K",
-                    mx_ut.data(), my_ut.data(), mz_ut.data(), heading.data(), magn_ut_mag.data());
+                Logger::println("MMC5983MA\tRAW\t%+7d\t%+7d\t%+7d  |  HDG %7s deg \x1B[K", magn_sample->raw_mx,
+                                magn_sample->raw_my, magn_sample->raw_mz, heading.data());
+                Logger::println("%-9s\tGAUSS\t%7s\t%7s\t%7s  |  |M| %7s \x1B[K", "", mx.data(), my.data(), mz.data(),
+                                magn_mag.data());
+                Logger::println("%-9s\tuT\t%7s\t%7s\t%7s  |  |M| %7s \x1B[K", "", mx_ut.data(), my_ut.data(),
+                                mz_ut.data(), magn_ut_mag.data());
             }
         }
 
@@ -251,11 +250,11 @@ int main() { // NOLINT(readability-function-cognitive-complexity)
                 float_to_string(imu_sample->gyro_dps_z(), gz);
                 float_to_string(imu_sample->gyro_dps_mag(), gyro_mag);
 
-                Logger::println("ICM42686\tAX %+6d\tAY %+6d\tAZ %+6d  |%7s %7s %7s g    |  |A| = %7s g \x1B[K",
+                Logger::println("ICM42686\tACCEL\t%+7d\t%+7d\t%+7d  |%7s %7s %7s g    |  |A| = %7s g \x1B[K",
                                 imu_sample->raw_ax, imu_sample->raw_ay, imu_sample->raw_az, ax.data(), ay.data(),
                                 az.data(), accel_mag.data());
 
-                Logger::println("ICM42686\tGX %+6d\tGY %+6d\tGZ %+6d  |%7s %7s %7s dps  |  |W| = %7s dps \x1B[K",
+                Logger::println("%-9s\tGYRO\t%+7d\t%+7d\t%+7d  |%7s %7s %7s dps  |  |W| = %7s dps \x1B[K", "",
                                 imu_sample->raw_gx, imu_sample->raw_gy, imu_sample->raw_gz, gx.data(), gy.data(),
                                 gz.data(), gyro_mag.data());
             }
